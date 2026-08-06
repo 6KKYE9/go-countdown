@@ -77,3 +77,37 @@ func TestFormatDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayRemainingCeil(t *testing.T) {
+	// 剩余时间在 (0,1s] 区间应向上取整显示为 00:01，而不是停在 00:00。
+	cases := []struct {
+		in   time.Duration
+		want string
+	}{
+		{500 * time.Millisecond, "00:01"},
+		{1500 * time.Millisecond, "00:02"},
+		{time.Second, "00:01"},
+		{90 * time.Second, "01:30"},
+		{0, "00:00"},
+	}
+	for _, c := range cases {
+		if got := displayRemaining(c.in); got != c.want {
+			t.Fatalf("displayRemaining(%v) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestParseTargetAbsolutePast(t *testing.T) {
+	// 一个明确在过去（去年）的完整日期应报错。
+	if _, _, err := parseTarget("2000-01-01 00:00"); err == nil {
+		t.Fatal("过去日期应报错")
+	}
+}
+
+func TestParseTargetAbsoluteFuture(t *testing.T) {
+	// 一个明确在未来的完整日期应成功。
+	future := time.Now().Add(48 * time.Hour).Format("2006-01-02 15:04")
+	if _, _, err := parseTarget(future); err != nil {
+		t.Fatalf("未来日期应解析成功: %v", err)
+	}
+}

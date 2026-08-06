@@ -1,7 +1,8 @@
-// go-countdown 是一个纯标准库实现的倒计时与提醒小工具。
+// go-countdown 是倒计时与提醒小工具。
 // 支持两种模式：
-//   1) 到指定时刻：go-countdown to "2026-08-06 21:30"
-//   2) 倒计时 N 分钟/秒：go-countdown 25m  或  go-countdown 90s
+//  1. 到指定时刻：go-countdown to "2026-08-06 21:30"
+//  2. 倒计时 N 分钟/秒：go-countdown 25m  或  go-countdown 90s
+//
 // 到点后打印提醒。按 Ctrl+C 可提前退出。
 package main
 
@@ -75,18 +76,21 @@ func removeSurroundingQuotes(s string) string {
 }
 
 // run 启动倒计时，直到目标时刻或用户中断。
-func run(target time.Time, label string) {
+func run(target time.Time, label, msg string, quiet bool) {
 	fmt.Printf("倒计时开始：%s\n", label)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		remaining := time.Until(target)
 		if remaining <= 0 {
-			fmt.Printf("\r%s\n", "⏰ 时间到！"+label)
-			beep()
+			fmt.Printf("\r%s\n", "⏰ "+msg)
+			if !quiet {
+				beep()
+			}
 			return
 		}
-		fmt.Printf("\r还剩 %s ", formatDuration(remaining))
+		// 显示用向上取整到秒，避免最后 1 秒一直停在 00:00。
+		fmt.Printf("\r还剩 %s ", displayRemaining(remaining))
 		select {
 		case <-ticker.C:
 		case <-waitForInterrupt():
@@ -94,6 +98,19 @@ func run(target time.Time, label string) {
 			return
 		}
 	}
+}
+
+// displayRemaining 把剩余时间向上取整到秒后格式化，保证最后 1 秒显示 00:01 而非 00:00。
+// 整秒直接显示，只有带零头的才向上进 1 秒（如 1.5s → 00:02，0.5s → 00:01）。
+func displayRemaining(d time.Duration) string {
+	if d <= 0 {
+		return "00:00"
+	}
+	sec := int64(d / time.Second)
+	if d%time.Second > 0 {
+		sec++
+	}
+	return formatDuration(time.Duration(sec) * time.Second)
 }
 
 // formatDuration 把剩余时间格式化成易读字符串。
@@ -141,18 +158,20 @@ func usage() {
 }
 
 func main() {
+	msg := flag.String("msg", "时间到！", "到点时显示的提示语")
+	quiet := flag.Bool("quiet", false, "安静模式：到点不响铃")
 	flag.Usage = usage
 	flag.Parse()
 	args := flag.Args()
 	if len(args) < 1 {
 		usage()
-		return
+		os.Exit(2)
 	}
 	var target string
 	if args[0] == "to" {
 		if len(args) < 2 {
 			fmt.Println("用法: go-countdown to <时刻>")
-			return
+			os.Exit(2)
 		}
 		target = args[1]
 	} else {
@@ -161,7 +180,7 @@ func main() {
 	t, label, err := parseTarget(target)
 	if err != nil {
 		fmt.Println("错误:", err)
-		return
+		os.Exit(1)
 	}
-	run(t, label)
+	run(t, label, *msg, *quiet)
 }
