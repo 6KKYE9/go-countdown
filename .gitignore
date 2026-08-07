@@ -1,3 +1,5 @@
 go-countdown
 go-countdown.exe
 *.exe
+
+_*.txt
